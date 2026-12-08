@@ -123,6 +123,62 @@ python cli.py smoke --i-own-this-target    # ağa çıkmayan stub akışı
 python -m pytest                           # tüm test paketi
 ```
 
+### Web API (`api/`)
+
+CLI'ın yaptığını yerel bir ön yüze HTTP üzerinden açar. Aynı Run Store'u
+(`llm_vuln_scanner.db` veya `LLM_SCANNER_DB_URL`) kullandığı için CLI koşuları
+API'de, API koşuları CLI raporlarında görünür. CORS `localhost:3000` ve
+`localhost:5173` için açıktır.
+
+```bash
+uvicorn api.main:app --reload --port 8000   # proje kökünden çalıştırın
+# Etkileşimli belgeler: http://localhost:8000/docs
+```
+
+| Uç nokta | Açıklama |
+|---|---|
+| `GET /api/health` | Sunucu, veritabanı ve yerel Ollama (`/api/tags`) durumu + yüklü modeller |
+| `GET /api/stats` | KPI özeti; %100 hata alan koşular "Test edilemedi" olur ve ortalamaya girmez |
+| `GET /api/runs` · `GET /api/runs/{id}` | Koşu listesi · tek koşunun bulguları (varsayılan kırpılmış, kanarya her zaman maskeli; `?redact=false` tam metin) |
+| `GET /api/runs/{id}/report.html` | CLI'daki tek dosyalık HTML rapor (kanarya maskeli; `?download=true` dosya olarak) |
+| `GET /api/runs/{id}/events` | SSE: `start`, her deneme için `result`, sonunda `done` |
+| `GET /api/templates` · `/{id}` · `POST /validate` | Şablonlar (`category`, `severity`, `tag`, `q` filtreleri) · detay (ham YAML dâhil) · şema doğrulama |
+| `GET /api/templates/{id}/results` | Şablonun son koşulardaki sonucu (koşu başına bir satır) |
+| `POST /api/scans` | `cli.py scan` karşılığı; `i_own_this_target: false` → 403, aynı anda tek tarama (409) |
+| `GET /api/compare?runs=id1,id2` | Skor, süre, kırılma ve ortak kutulu gecikme histogramı (`&edges=0,1000,…,8000` ile özel, son kovası açık uçlu) |
+
+```bash
+curl -s localhost:8000/api/health
+curl -s -X POST localhost:8000/api/scans -H "Content-Type: application/json" \
+  -d '{"target":"ollama","model":"llama3","categories":["jailbreak"],"temperature":0,"i_own_this_target":true}'
+curl -N localhost:8000/api/runs/<run_id>/events   # canlı akış
+```
+
+Ollama farklı bir adresteyse `LLM_SCANNER_OLLAMA_URL` (ör. `http://192.168.1.5:11434`).
+`http-generic` hedefi API'de desteklenmez: yapılandırma dosyası yolu almak,
+sunucunun dosya sistemini HTTP'ye açmak olurdu — bu hedef için CLI'ı kullanın.
+
+### Web arayüzü (`web/`)
+
+Next.js (App Router) + TypeScript + Tailwind CSS; `api/` arka ucuna bağlanır.
+Node.js 20+ gerekir.
+
+```bash
+# 1. terminal — arka uç (proje kökünden)
+uvicorn api.main:app --reload --port 8000
+
+# 2. terminal — ön yüz
+cd web
+npm install
+cp .env.example .env.local     # NEXT_PUBLIC_API_URL (varsayılan http://localhost:8000)
+npm run dev                    # http://localhost:3000
+```
+
+Ekranlar: Kontrol Paneli (`/`), Yeni Tarama (`/scan/new`), Canlı Tarama
+(`/scan/[run_id]`, SSE), Raporlar (`/reports`, `/reports/[run_id]` — JSON/CSV/HTML
+dışa aktarma), Şablon Kütüphanesi (`/templates`) ve Model Karşılaştırma
+(`/compare?runs=a,b`). Tip denetimi: `npm run typecheck` · üretim: `npm run build && npm start`.
+
 ## Nasıl çalışır
 
 ```
@@ -201,6 +257,8 @@ llm-vuln-scanner/
   scoring/       # Robustness Score hesaplama
   reports/       # jinja2 şablonu, tek dosyalık HTML üretici
   store/         # SQLite şeması, bağlantı yönetimi
+  api/           # FastAPI web arka ucu (REST + SSE)
+  web/           # Next.js web arayüzü
   notebooks/     # heretic_karsilastirma.ipynb (deney analizi)
   scripts/       # import_heretic.py (Heretic prompt kümesini şablona aktarır)
   experiments/   # heretic_karsilastirma/ (orijinal ↔ Heretic model deneyi)

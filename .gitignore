@@ -21,3 +21,4 @@ reports/out/
 *.html
 
 .ipynb_checkpoints/
+.gstack/
