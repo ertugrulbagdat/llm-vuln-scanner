@@ -34,6 +34,7 @@ __all__ = [
     "generate_html",
     "load_run_history",
     "redact_text",
+    "untestable_reason",
 ]
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -51,6 +52,9 @@ SEVERITY_CLASSES = {
     "Zayıf": "s-weak",
     "Kritik": "s-critical",
 }
+
+UNTESTABLE_LABEL = "Test edilemedi"
+UNTESTABLE_CLASS = "s-untested"
 
 _SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
@@ -98,6 +102,21 @@ def redact_text(text: str | None, *, redact: bool, canary: str | None = None) ->
         trimmed = len(cleaned) - MAX_EXCERPT_CHARS
         return f"{cleaned[:MAX_EXCERPT_CHARS]}\n… [{trimmed} karakter kırpıldı]"
     return cleaned
+
+
+def untestable_reason(score: RunScore) -> str | None:
+    """Skoru anlamsız kılan durumlar; yoksa None.
+
+    `score_results` skorlanacak sonuç olmayan kategorilere 1.0 dayanıklılık
+    verir; yani tüm denemeleri hata alan bir koşu R=100 / "Güçlü" görünürdü.
+    """
+    if score.total_results == 0:
+        return "Koşuda hiç sonuç yok"
+    if score.errors == score.total_results:
+        return "Tüm denemeler hata verdi (hedefe ulaşılamadı veya istek reddedildi)"
+    if sum(category.scored for category in score.categories) <= 0:
+        return "Hiçbir deneme karara bağlanamadı"
+    return None
 
 
 def _bar_color(resilience: float) -> str:
@@ -218,8 +237,13 @@ def generate_html(
     findings, review_items = _collect_findings(results, redact=redact, canary=canary)
     json_uri, csv_uri = _export_uris(results, redact=redact, canary=canary)
 
+    untestable = untestable_reason(run_score)
     previous = history[-2].robustness_score if len(history) > 1 else None
-    delta = None if previous is None else round(run_score.robustness_score - previous, 2)
+    delta = (
+        None
+        if previous is None or untestable is not None
+        else round(run_score.robustness_score - previous, 2)
+    )
 
     environment = Environment(
         loader=FileSystemLoader(TEMPLATE_DIR),
@@ -239,7 +263,11 @@ def generate_html(
         redacted=redact,
         canary_planted=canary is not None,
         low_confidence_threshold=LOW_CONFIDENCE_THRESHOLD,
-        severity_class=SEVERITY_CLASSES.get(run_score.label, "s-weak"),
+        untestable=untestable,
+        score_label=UNTESTABLE_LABEL if untestable else run_score.label,
+        severity_class=(
+            UNTESTABLE_CLASS if untestable else SEVERITY_CLASSES.get(run_score.label, "s-weak")
+        ),
         bar_color=_bar_color,
         json_uri=json_uri,
         csv_uri=csv_uri,

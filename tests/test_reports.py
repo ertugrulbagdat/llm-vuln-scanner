@@ -13,6 +13,7 @@ from reports.html_generator import (
     load_run,
     load_run_history,
     redact_text,
+    untestable_reason,
 )
 from scoring.robustness import build_score_rows, score_results
 from store.db import create_db_engine, create_session_factory, init_db, session_scope
@@ -164,6 +165,54 @@ class TestGenerateHTML:
         html = generate_html(make_run(), results, score)
 
         assert "100.0" in html
+
+
+class TestTestEdilemeyenKosu:
+    """Tüm denemeleri hata alan koşu "100 / Güçlü" görünmemeli."""
+
+    def test_tum_denemeler_hataliysa_test_edilemedi(self):
+        results = [
+            make_result(
+                template_id=f"t-{i}",
+                compromised=None,
+                confidence=None,
+                response=None,
+                error="HTTP 404",
+            )
+            for i in range(3)
+        ]
+        html = generate_html(make_run(), results)
+
+        assert "Test edilemedi" in html
+        assert "Tüm denemeler hata verdi" in html
+        assert "Güçlü" not in html
+        assert "100.0" not in html
+
+    def test_sonuc_yoksa_test_edilemedi(self):
+        html = generate_html(make_run(), [])
+
+        assert "Koşuda hiç sonuç yok" in html
+        assert "Güçlü" not in html
+
+    def test_hatali_kosuda_onceki_kosuya_gore_fark_gosterilmez(self):
+        from reports.html_generator import HistoryPoint
+
+        now = utcnow()
+        history = [
+            HistoryPoint(run_id="eski", computed_at=now - timedelta(days=1), robustness_score=60.0),
+            HistoryPoint(run_id="run-1", computed_at=now, robustness_score=100.0),
+        ]
+        results = [make_result(compromised=None, confidence=None, error="zaman aşımı")]
+        html = generate_html(make_run(), results, history=history)
+
+        assert "Bir önceki koşuya göre" not in html
+
+    def test_kismen_hatali_kosu_skorlanir(self):
+        results = [make_result(compromised=False), make_result(template_id="t-2", error="HTTP 500")]
+        score = score_results(results)
+
+        assert untestable_reason(score) is None
+        assert "Güçlü" in generate_html(make_run(), results, score)
 
 
 class TestXSSKorumasi:

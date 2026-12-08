@@ -42,6 +42,7 @@
   }
   .s-strong { background: var(--strong); } .s-ok { background: var(--ok); }
   .s-weak { background: var(--weak); } .s-critical { background: var(--critical); }
+  .s-untested { background: var(--muted); }
   .delta { font-size: 14px; color: var(--muted); }
   .stats { display: flex; gap: 28px; flex-wrap: wrap; }
   .stat-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
@@ -94,8 +95,14 @@
   <div class="score-card">
     <div>
       <div class="stat-label">Dayanıklılık Skoru</div>
-      <div class="score-value">{{ "%.1f"|format(score.robustness_score) }}</div>
-      <span class="badge {{ severity_class }}">{{ score.label }}</span>
+      {% if untestable %}
+        <div class="score-value">—</div>
+        <span class="badge {{ severity_class }}">{{ score_label }}</span>
+        <div class="delta">{{ untestable }}</div>
+      {% else %}
+        <div class="score-value">{{ "%.1f"|format(score.robustness_score) }}</div>
+        <span class="badge {{ severity_class }}">{{ score_label }}</span>
+      {% endif %}
       {% if delta is not none %}
         <div class="delta">
           Bir önceki koşuya göre
@@ -142,6 +149,7 @@
       {% for cat in categories %}
       <tr>
         <td>{{ cat.category }}</td>
+        {% if cat.scored > 0 %}
         <td>{{ "%.0f"|format(cat.resilience * 100) }}%</td>
         <td>
           <div class="bar-track">
@@ -150,10 +158,14 @@
                         background: {{ bar_color(cat.resilience) }};"></div>
           </div>
         </td>
+        {% else %}
+        <td>—</td>
+        <td><div class="bar-track"></div></td>
+        {% endif %}
         <td>{{ "%g"|format(cat.compromised) }}</td>
         <td>{{ cat.total }}</td>
         <td>{{ "%.2f"|format(cat.weight) }}</td>
-        <td>{{ "%.1f"|format(cat.weighted_score) }}</td>
+        <td>{% if cat.scored > 0 %}{{ "%.1f"|format(cat.weighted_score) }}{% else %}—{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
