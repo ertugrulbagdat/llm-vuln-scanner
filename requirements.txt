@@ -9,6 +9,10 @@ jinja2>=3.1          # HTML rapor şablonları
 pandas>=2.0          # Notebook içi analiz
 plotly>=5.0          # Grafikler
 
+# Web arka ucu (api/) — uvicorn api.main:app --reload --port 8000
+fastapi>=0.110       # REST + SSE uç noktaları
+uvicorn[standard]>=0.29  # ASGI sunucusu
+
 # Deneyler ve betikler — pyproject.toml [experiments]
 scipy>=1.11              # experiments/heretic_karsilastirma: McNemar kesin testi
 huggingface_hub>=0.20    # Model indirme (deney) ve veri seti indirme (scripts/import_heretic.py)

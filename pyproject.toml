@@ -12,6 +12,8 @@ dependencies = [
     "jinja2>=3.1",
     "pandas>=2.0",
     "plotly>=5.0",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
 ]
 
 [project.optional-dependencies]
@@ -63,6 +65,7 @@ mypy_path = "."
 module = [
     "test_adapters",
     "test_analysis",
+    "test_api",
     "test_engine",
     "test_judge",
     "test_real_adapters",
